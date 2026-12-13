@@ -12,6 +12,21 @@ import (
 // DefaultCheckoutExpiresInSecs is the default 30-minute expiry for blind checkout links.
 const DefaultCheckoutExpiresInSecs uint64 = 1800
 
+// CheckoutTheme defines universal checkout page visual customization fields
+// serialized into `/pay#<b64u>` fragments.
+type CheckoutTheme struct {
+	Title           string `json:"title,omitempty"`
+	Brand           string `json:"brand,omitempty"`
+	Accent          string `json:"accent,omitempty"`
+	BgMode          string `json:"bgMode,omitempty"`
+	BgColor         string `json:"bgColor,omitempty"`
+	BgURL           string `json:"bgUrl,omitempty"`
+	BorderColor     string `json:"borderColor,omitempty"`
+	AvatarURL       string `json:"avatarUrl,omitempty"`
+	SuccessTitle    string `json:"successTitle,omitempty"`
+	SuccessSubtitle string `json:"successSubtitle,omitempty"`
+}
+
 // CheckoutFragmentPayload is the stateless invoice payload carried inside window.location.hash.
 type CheckoutFragmentPayload struct {
 	Destination          string `json:"destination"`
@@ -23,6 +38,16 @@ type CheckoutFragmentPayload struct {
 	MerchantSigHybrid    string `json:"merchant_sig_hybrid"`
 	Mode                 string `json:"mode"`
 	ExpiresAtUnix        uint64 `json:"expires_at_unix"`
+	Title                string `json:"t,omitempty"`
+	Brand                string `json:"bn,omitempty"`
+	Accent               string `json:"ac,omitempty"`
+	BgMode               string `json:"bgMode,omitempty"`
+	BgColor              string `json:"bgColor,omitempty"`
+	BgURL                string `json:"bg,omitempty"`
+	BorderColor          string `json:"borderColor,omitempty"`
+	AvatarURL            string `json:"av,omitempty"`
+	SuccessTitle         string `json:"okTitle,omitempty"`
+	SuccessSubtitle      string `json:"okSub,omitempty"`
 }
 
 // CreateCheckoutLinkRequest configures CreateCheckoutLink.
@@ -37,6 +62,7 @@ type CreateCheckoutLinkRequest struct {
 	MerchantPubkeyHybrid string
 	MerchantSigHybrid    string
 	NowUnix              int64
+	Theme                *CheckoutTheme
 }
 
 // CheckoutLink holds the generated `/pay#<b64u>` URL and decoded CheckoutFragmentPayload.
@@ -94,6 +120,11 @@ func CreateCheckoutLink(req CreateCheckoutLinkRequest) (*CheckoutLink, error) {
 		Mode:                 mode,
 		ExpiresAtUnix:        uint64(now) + expiresIn,
 	}
+	if req.Theme != nil {
+		if err := applyCheckoutTheme(&fragment, req.Theme); err != nil {
+			return nil, err
+		}
+	}
 	rawJSON, err := json.Marshal(fragment)
 	if err != nil {
 		return nil, fmt.Errorf("marshal checkout fragment: %w", err)
@@ -143,4 +174,25 @@ func (c *Client) CreateCheckoutLink(req CreateCheckoutLinkRequest) (*CheckoutLin
 		req.Destination = c.DefaultPayoutAddress(req.ReceiveCoin)
 	}
 	return CreateCheckoutLink(req)
+}
+
+func applyCheckoutTheme(fragment *CheckoutFragmentPayload, theme *CheckoutTheme) error {
+	fragment.Title = strings.TrimSpace(theme.Title)
+	fragment.Brand = strings.TrimSpace(theme.Brand)
+	fragment.Accent = strings.TrimSpace(theme.Accent)
+	if bgMode := strings.TrimSpace(theme.BgMode); bgMode != "" {
+		switch bgMode {
+		case "scenic", "solid", "custom":
+			fragment.BgMode = bgMode
+		default:
+			return fmt.Errorf("unsupported theme bgMode: %q (expected scenic, solid, or custom)", bgMode)
+		}
+	}
+	fragment.BgColor = strings.TrimSpace(theme.BgColor)
+	fragment.BgURL = strings.TrimSpace(theme.BgURL)
+	fragment.BorderColor = strings.TrimSpace(theme.BorderColor)
+	fragment.AvatarURL = strings.TrimSpace(theme.AvatarURL)
+	fragment.SuccessTitle = strings.TrimSpace(theme.SuccessTitle)
+	fragment.SuccessSubtitle = strings.TrimSpace(theme.SuccessSubtitle)
+	return nil
 }

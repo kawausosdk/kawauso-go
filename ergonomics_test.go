@@ -426,6 +426,70 @@ func TestCreateCheckoutLinkAndRoundtrip(t *testing.T) {
 	if usdc.Fragment.SettlementRail != "private_usdc" || usdc.Fragment.Destination != "0x55649E01B5Df198D18D95b5cc5051630cfD45564" {
 		t.Fatalf("unexpected USDC checkout link: %+v", usdc)
 	}
+
+	themed, err := CreateCheckoutLink(CreateCheckoutLinkRequest{
+		BaseURL:     "https://kawauso.app",
+		Destination: "8GoThemedXmr",
+		Amount:      "42.00",
+		ReceiveCoin: "XMR",
+		NowUnix:     now,
+		Theme: &CheckoutTheme{
+			Title:           "Acme VPN Pro",
+			Brand:           "Acme Privacy",
+			Accent:          "#38a5ff",
+			BgMode:          "solid",
+			BgColor:         "#0f172a",
+			BgURL:           "https://cdn.acme.example/bg.webp",
+			BorderColor:     "#2b5680",
+			AvatarURL:       "https://cdn.acme.example/logo.png",
+			SuccessTitle:    "License Activated",
+			SuccessSubtitle: "Your key is ready.",
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateCheckoutLink with theme: %v", err)
+	}
+	decodedTheme, err := DecodeCheckoutFragment(themed.URL)
+	if err != nil {
+		t.Fatalf("DecodeCheckoutFragment themed: %v", err)
+	}
+	if *decodedTheme != themed.Fragment {
+		t.Fatalf("themed fragment mismatch: %+v != %+v", *decodedTheme, themed.Fragment)
+	}
+	rawJSON, err := json.Marshal(decodedTheme)
+	if err != nil {
+		t.Fatalf("marshal decoded theme: %v", err)
+	}
+	var rawMap map[string]any
+	if err := json.Unmarshal(rawJSON, &rawMap); err != nil {
+		t.Fatalf("unmarshal rawMap: %v", err)
+	}
+	expectedKeys := map[string]string{
+		"t":           "Acme VPN Pro",
+		"bn":          "Acme Privacy",
+		"ac":          "#38a5ff",
+		"bgMode":      "solid",
+		"bgColor":     "#0f172a",
+		"bg":          "https://cdn.acme.example/bg.webp",
+		"borderColor": "#2b5680",
+		"av":          "https://cdn.acme.example/logo.png",
+		"okTitle":     "License Activated",
+		"okSub":       "Your key is ready.",
+	}
+	for k, want := range expectedKeys {
+		if got, _ := rawMap[k].(string); got != want {
+			t.Fatalf("fragment key %q = %q, want %q", k, got, want)
+		}
+	}
+
+	if _, err := CreateCheckoutLink(CreateCheckoutLinkRequest{
+		Destination: "8GoThemedXmr",
+		Amount:      "1",
+		ReceiveCoin: "XMR",
+		Theme:       &CheckoutTheme{BgMode: "invalid"},
+	}); err == nil {
+		t.Fatal("expected error for invalid theme bgMode")
+	}
 }
 
 func TestDeepPoolDisclosureAckAndFreezeProofFields(t *testing.T) {
